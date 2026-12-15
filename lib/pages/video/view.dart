@@ -1163,18 +1163,55 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncViewportMetrics();
+  }
+
+  // 折叠屏展开/折叠属于 configuration change：Android 因 Manifest 声明了
+  // screenSize|smallestScreenSize|screenLayout|density 而不重建 Activity，
+  // 仅靠 didChangeDependencies 无法保证及时刷新播放器容器尺寸。
+  // didChangeMetrics 由引擎在 viewport metrics 变化时回调，是这里更可靠的信号。
+  // 记录上一次的视图尺寸，仅在真正变化时重建，避免无任何移动的抖动。
+  Size? _lastViewSize;
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    if (_lastViewSize != null &&
+        (size.width - _lastViewSize!.width).abs() < 0.5 &&
+        (size.height - _lastViewSize!.height).abs() < 0.5) {
+      return;
+    }
+    _lastViewSize = size;
+    // 尺寸变化后 MediaQuery 可能下一帧才更新。用物理尺寸（逻辑像素）重算并
+    // 套用与 main.dart 一致的 uiScale，立即刷新视口参数，强制子树重建，
+    // 让播放器的 LayoutBuilder 与 SimpleVideo 拿到新约束。
+    final uiScale = videoDetailController.uiScale;
+    _applyViewportSize(uiScale == 1.0 ? size : size / uiScale);
+    setState(() {});
+  }
+
+  void _syncViewportMetrics() {
+    if (!mounted) return;
+    // MediaQuery.sizeOf 已是 main.dart 按 uiScale 缩放后的结果，直接用。
+    _applyViewportSize(MediaQuery.sizeOf(context));
+  }
+
+  void _applyViewportSize(Size size) {
     if (videoDetailController.removeSafeArea) {
       padding = .zero;
     } else {
       padding = MediaQuery.viewPaddingOf(context);
     }
 
-    final size = MediaQuery.sizeOf(context);
+    final uiScale = videoDetailController.uiScale;
     maxWidth = size.width;
     maxHeight = size.height;
     isWindowMode = MaxScreenSize.isWindowMode(
-      width: maxWidth * videoDetailController.uiScale,
-      height: maxHeight * videoDetailController.uiScale,
+      width: maxWidth * uiScale,
+      height: maxHeight * uiScale,
     );
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 
