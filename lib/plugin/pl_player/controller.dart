@@ -776,14 +776,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _onOrientationChanged(OrientationParams param) {
     _orientation = param.orientation;
     final diagSig = '${param.orientation}/${param.isAutoRotate}/'
-        '${isFullScreen.value}/$isManualFS/${controlsLock.value}/'
+        '${this.isFullScreen.value}/$isManualFS/${controlsLock.value}/'
         '$editingFullscreenLayout';
     if (diagSig != _lastFoldDiagOrientation) {
       _lastFoldDiagOrientation = diagSig;
       foldLog(
         'orientation',
         'value=${param.orientation} auto=${param.isAutoRotate} '
-        'fs=${isFullScreen.value} manual=$isManualFS '
+        'fs=${this.isFullScreen.value} manual=$isManualFS '
         'lock=${controlsLock.value} editing=$editingFullscreenLayout',
       );
     }
