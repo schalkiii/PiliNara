@@ -62,6 +62,7 @@ import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/fold_diag.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -305,6 +306,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       });
     }
     videoController = plPlayerController.videoController!;
+    videoController.rect.addListener(_onFoldDiagRect);
     _initDanmakuMask();
 
     if (PlatformUtils.isMobile) {
@@ -442,6 +444,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _pendingTouchFullScreenToggle = null;
     _activeTouchPointers.clear();
     removeObserverMobile(this);
+    videoController.rect.removeListener(_onFoldDiagRect);
     _danmakuListener?.cancel();
     _tapGestureRecognizer.dispose();
     _longPressRecognizer?.dispose();
@@ -1074,6 +1077,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   late ColorScheme colorScheme;
   late double maxWidth;
   late double maxHeight;
+  ui.Rect? _lastFoldDiagRect;
+  Size? _lastFoldDiagConstraints;
+
+  void _onFoldDiagRect() {
+    final rect = videoController.rect.value;
+    if (rect == _lastFoldDiagRect) return;
+    _lastFoldDiagRect = rect;
+    foldLog('video-rect', 'rect=$rect fit=${plPlayerController.videoFit.value}');
+  }
 
   @override
   void didChangeDependencies() {
@@ -1094,6 +1106,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         oldWidget.maxHeight != widget.maxHeight ||
         oldWidget.isPipMode != widget.isPipMode ||
         oldWidget.alignment != widget.alignment) {
+      foldLog(
+        'player-props',
+        'old=${oldWidget.maxWidth}x${oldWidget.maxHeight} '
+        'new=${widget.maxWidth}x${widget.maxHeight} '
+        'rect=${videoController.rect.value} fs=${isFullScreen}',
+      );
       // 同步调用即可：它标脏的是子树里的 ValueListenableBuilder，
       // Flutter 允许在祖先 build 期间标脏后代
       _maskDriver?.update();
@@ -2522,6 +2540,20 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     // 而 LayoutBuilder 提供的 Constraints 是最准确的。
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (isFullScreen) {
+          final c = Size(constraints.maxWidth, constraints.maxHeight);
+          final last = _lastFoldDiagConstraints;
+          if (last == null ||
+              (c.width - last.width).abs() > 1 ||
+              (c.height - last.height).abs() > 1) {
+            _lastFoldDiagConstraints = c;
+            foldLog(
+              'container',
+              'box=$c rect=${videoController.rect.value} '
+              'fit=${plPlayerController.videoFit.value}',
+            );
+          }
+        }
         // 如果是在小窗模式下，或者当前容器具有有效的有限约束，则优先使用约束尺寸，
         // 从而解决从系统 PiP 恢复到应用时渲染容器未及时由于 layout 变化而导致渲染异常的问题。
         final bool useConstraints =

@@ -46,6 +46,7 @@ import 'package:PiliPlus/utils/extension/box_ext.dart';
 import 'package:PiliPlus/utils/extension/native_geometry_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/fold_diag.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -756,6 +757,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final checkIsAutoRotate = Platform.isAndroid && mode != .gravity;
   StreamSubscription<OrientationParams>? _orientationListener;
   OrientationParams? _pendingLayoutOrientation;
+  String? _lastFoldDiagOrientation;
 
   void finishFullscreenLayoutEditing({required bool applyOrientation}) {
     editingFullscreenLayout = false;
@@ -773,6 +775,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   void _onOrientationChanged(OrientationParams param) {
     _orientation = param.orientation;
+    final diagSig = '${param.orientation}/${param.isAutoRotate}/'
+        '${isFullScreen.value}/$isManualFS/${controlsLock.value}/'
+        '$editingFullscreenLayout';
+    if (diagSig != _lastFoldDiagOrientation) {
+      _lastFoldDiagOrientation = diagSig;
+      foldLog(
+        'orientation',
+        'value=${param.orientation} auto=${param.isAutoRotate} '
+        'fs=${isFullScreen.value} manual=$isManualFS '
+        'lock=${controlsLock.value} editing=$editingFullscreenLayout',
+      );
+    }
     if (editingFullscreenLayout) {
       _pendingLayoutOrientation = param;
       return;

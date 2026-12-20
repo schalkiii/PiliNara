@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/fold_diag.dart';
 import 'package:flutter/services.dart'
     show SystemChrome, SystemUiOverlay, DeviceOrientation;
 
@@ -27,8 +28,10 @@ Future<void>? _setPreferredOrientations(List<DeviceOrientation> orientations) {
   if (DeviceUtils.isChromeOS) return null;
 
   if (_lastOrientation == orientations) {
+    foldLog('orientation-lock', 'skip cached=$_lastOrientation');
     return null;
   }
+  foldLog('orientation-lock', 'apply $orientations (was $_lastOrientation)');
   _lastOrientation = orientations;
   return SystemChrome.setPreferredOrientations(orientations);
 }

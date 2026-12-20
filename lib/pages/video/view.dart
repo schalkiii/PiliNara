@@ -72,6 +72,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/fold_diag.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
@@ -897,6 +898,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     _paneResizerKey.currentState?.cancelEditing();
     isShowing = false;
 
+    foldLog('lifecycle', 'didPushNext observer=remove');
     removeObserverMobile(this);
 
     if (Platform.isAndroid && !videoDetailController.setSystemBrightness) {
@@ -966,6 +968,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     videoDetailController.pageOwner = this;
 
     if (videoDetailController.plPlayerController.isCloseAll) {
+      foldLog('lifecycle', 'didPopNext observer=not-added isCloseAll=true');
       return;
     }
 
@@ -976,6 +979,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     isShowing = true;
 
+    foldLog('lifecycle', 'didPopNext observer=add');
     addObserverMobile(this);
 
     plPlayerController?.isLive = false;
@@ -1179,17 +1183,25 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (!mounted) return;
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final size = view.physicalSize / view.devicePixelRatio;
-    if (_lastViewSize != null &&
+    final mqBefore = MediaQuery.sizeOf(context);
+    final uiScale = videoDetailController.uiScale;
+    final skip = _lastViewSize != null &&
         (size.width - _lastViewSize!.width).abs() < 0.5 &&
-        (size.height - _lastViewSize!.height).abs() < 0.5) {
-      return;
-    }
+        (size.height - _lastViewSize!.height).abs() < 0.5;
+    foldLog(
+      'metrics',
+      'view=$size dpr=${view.devicePixelRatio} mqBefore=$mqBefore '
+      'uiScale=$uiScale last=$_lastViewSize skip=$skip '
+      'fs=${videoDetailController.plPlayerController.isFullScreen.value} '
+      'pip=${videoDetailController.plPlayerController.isPipMode}',
+    );
+    if (skip) return;
     _lastViewSize = size;
     // 尺寸变化后 MediaQuery 可能下一帧才更新。用物理尺寸（逻辑像素）重算并
     // 套用与 main.dart 一致的 uiScale，立即刷新视口参数，强制子树重建，
     // 让播放器的 LayoutBuilder 与 SimpleVideo 拿到新约束。
-    final uiScale = videoDetailController.uiScale;
     _applyViewportSize(uiScale == 1.0 ? size : size / uiScale);
+    foldLog('metrics', 'applied maxWidth=$maxWidth maxHeight=$maxHeight');
     setState(() {});
   }
 
