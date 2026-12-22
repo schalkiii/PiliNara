@@ -1190,8 +1190,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         (size.height - _lastViewSize!.height).abs() < 0.5;
     foldLog(
       'metrics',
-      'view=$size dpr=${view.devicePixelRatio} mqBefore=$mqBefore '
-      'uiScale=$uiScale last=$_lastViewSize skip=$skip '
+      'view=${foldSize(size)} dpr=${view.devicePixelRatio} '
+      'mqBefore=${foldSize(mqBefore)} '
+      'uiScale=$uiScale last=${foldSize(_lastViewSize)} skip=$skip '
       'fs=${videoDetailController.plPlayerController.isFullScreen.value} '
       'pip=${videoDetailController.plPlayerController.isPipMode}',
     );
@@ -1203,6 +1204,26 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     _applyViewportSize(uiScale == 1.0 ? size : size / uiScale);
     foldLog('metrics', 'applied maxWidth=$maxWidth maxHeight=$maxHeight');
     setState(() {});
+    // Android 折叠屏展开时窗口重排可能晚于 metrics 回调一帧：本次 setState
+    // 构建时上层 LayoutBuilder（VideoPaneResizer）仍可能拿到旧约束，导致视频
+    // 缩在中间。下一帧用稳定后的物理尺寸与 MediaQuery 再校准并补齐一次重建。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final currentView =
+          WidgetsBinding.instance.platformDispatcher.views.first;
+      final nextSize = currentView.physicalSize / currentView.devicePixelRatio;
+      final mqSize = MediaQuery.sizeOf(context);
+      final expected = uiScale == 1.0 ? nextSize : nextSize / uiScale;
+      foldLog(
+        'metrics-postframe',
+        'next=${nextSize.width}x${nextSize.height} '
+        'mq=${mqSize.width}x${mqSize.height} '
+        'expected=${expected.width}x${expected.height}',
+      );
+      _lastViewSize = nextSize;
+      _applyViewportSize(expected);
+      setState(() {});
+    });
   }
 
   void _syncViewportMetrics() {

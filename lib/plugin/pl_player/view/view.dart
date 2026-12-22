@@ -1084,7 +1084,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final rect = videoController.rect.value;
     if (rect == _lastFoldDiagRect) return;
     _lastFoldDiagRect = rect;
-    foldLog('video-rect', 'rect=$rect fit=${plPlayerController.videoFit.value}');
+    foldLog(
+      'video-rect',
+      'rect=${foldRect(rect)} fit=${plPlayerController.videoFit.value}',
+    );
   }
 
   @override
@@ -1110,7 +1113,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         'player-props',
         'old=${oldWidget.maxWidth}x${oldWidget.maxHeight} '
         'new=${widget.maxWidth}x${widget.maxHeight} '
-        'rect=${videoController.rect.value} fs=${isFullScreen}',
+        'rect=${foldRect(videoController.rect.value)} fs=${isFullScreen}',
       );
       // 同步调用即可：它标脏的是子树里的 ValueListenableBuilder，
       // Flutter 允许在祖先 build 期间标脏后代
@@ -2549,7 +2552,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             _lastFoldDiagConstraints = c;
             foldLog(
               'container',
-              'box=$c rect=${videoController.rect.value} '
+              'box=${foldSize(c)} rect=${foldRect(videoController.rect.value)} '
               'fit=${plPlayerController.videoFit.value}',
             );
           }

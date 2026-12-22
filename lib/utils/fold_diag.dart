@@ -1,7 +1,16 @@
 import 'dart:io';
+import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+
+String foldSize(Size? size) => size == null
+    ? 'null'
+    : '${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}';
+
+String foldRect(Rect? rect) => rect == null
+    ? 'null'
+    : '${rect.width.toStringAsFixed(1)}x${rect.height.toStringAsFixed(1)}';
 
 /// 折叠屏横屏留白诊断版临时日志开关。
 /// 正式版发布时置为 false 即可，调用点无需删除。
