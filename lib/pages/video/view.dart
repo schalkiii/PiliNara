@@ -1298,6 +1298,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 记录上一次的视图尺寸，仅在真正变化时重建，避免无任何移动的抖动。
   Size? _lastViewSize;
   bool _viewportPostFramePending = false;
+  String? _lastFoldInsetSig;
 
   @override
   void didChangeMetrics() {
@@ -1319,6 +1320,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       'pip=${videoDetailController.plPlayerController.isPipMode}',
     );
     if (skip) return;
+    // 折叠/展开切换时 Android 可能自行退出沉浸式，而 hideSystemBar 的缓存
+    // 认为状态栏已隐藏而跳过重设。尺寸真实变化时强制重新下发 immersiveSticky。
+    if (videoDetailController.plPlayerController.isFullScreen.value) {
+      hideSystemBar(force: true);
+      foldLog('system-ui', 'force immersiveSticky on metrics');
+    }
     _lastViewSize = size;
     // 尺寸变化后 MediaQuery 可能下一帧才更新。用物理尺寸（逻辑像素）重算并
     // 套用与 main.dart 一致的 uiScale，立即刷新视口参数，强制子树重建，
@@ -1347,6 +1354,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         );
         _lastViewSize = nextSize;
         _applyViewportSize(expected);
+        if (videoDetailController.plPlayerController.isFullScreen.value) {
+          hideSystemBar(force: true);
+          foldLog('system-ui', 'force immersiveSticky on postframe');
+        }
         setState(() {});
       });
     }
@@ -1372,6 +1383,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       width: maxWidth * uiScale,
       height: maxHeight * uiScale,
     );
+    final insetSig = '${padding.top.toStringAsFixed(2)},'
+        '${padding.bottom.toStringAsFixed(2)},'
+        '${padding.left.toStringAsFixed(2)},'
+        '${padding.right.toStringAsFixed(2)}'
+        '|wm=$isWindowMode';
+    if (insetSig != _lastFoldInsetSig) {
+      _lastFoldInsetSig = insetSig;
+      foldLog(
+        'viewport-insets',
+        '$insetSig fs=${videoDetailController.plPlayerController.isFullScreen.value} '
+        'removeSafeArea=${videoDetailController.removeSafeArea}',
+      );
+    }
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 
     final shortestSide = size.shortestSide;
@@ -1391,6 +1415,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   bool removeAppBar(bool isFullScreen) =>
+      isFullScreen ||
       PlatformUtils.isDesktop ||
       videoDetailController.removeSafeArea ||
       (isWindowMode && isFullScreen && !isPortrait);
@@ -1439,8 +1464,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
             controller: _isPageOwner ? videoDetailController.scrollCtr : null,
             scrollBehavior: const NoOverscrollIndicator(),
             pinnedHeaderSliverHeightBuilder: (viewportDimension) {
-              double pinnedHeight = this.isFullScreen || !isPortrait
-                  ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
+              double pinnedHeight = this.isFullScreen
+                  ? maxHeight
+                  : !isPortrait
+                  ? maxHeight - (isWindowMode ? 0 : padding.top)
                   : videoDetailController.isExpanding ||
                         videoDetailController.isCollapsing
                   ? videoDetailController.animHeight
@@ -1465,8 +1492,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               return pinnedHeight;
             },
             headerSliverBuilder: (context, innerBoxIsScrolled) {
-              final height = isFullScreen || !isPortrait
-                  ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
+              final height = isFullScreen
+                  ? maxHeight
+                  : !isPortrait
+                  ? maxHeight - (isWindowMode ? 0 : padding.top)
                   : videoDetailController.isExpanding ||
                         videoDetailController.isCollapsing
                   ? videoDetailController.animHeight
@@ -1708,8 +1737,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   );
 
   Widget childSplit(double ratio) {
-    final double videoHeight = maxHeight - padding.vertical;
-    final double width = videoHeight * ratio;
+    final double nonFullScreenHeight = maxHeight - padding.vertical;
+    final double videoHeight = isFullScreen ? maxHeight : nonFullScreenHeight;
+    final double width = nonFullScreenHeight * ratio;
     final videoWidth = isFullScreen ? maxWidth : width;
     final introWidth = maxWidth - width - padding.horizontal;
     return Row(
@@ -1763,8 +1793,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (enableVerticalExpand) {
       return Obx(() {
         if (videoDetailController.isVertical.value && !isPortrait) {
-          final double videoHeight = maxHeight - padding.vertical;
-          final double width = videoHeight / Style.aspectRatio16x9;
+          final double nonFullScreenHeight = maxHeight - padding.vertical;
+          final double videoHeight = isFullScreen
+              ? maxHeight
+              : nonFullScreenHeight;
+          final double width = nonFullScreenHeight / Style.aspectRatio16x9;
           final videoWidth = isFullScreen ? maxWidth : width;
           final introWidth = (maxWidth - padding.horizontal - width) / 2;
           final introHeight = maxHeight - padding.top;
@@ -2012,9 +2045,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Widget _childWhenDisabledAlmostSquareInner(bool isFullScreen) {
     final shouldShowSeasonPanel = _shouldShowSeasonPanel;
     final double height = maxHeight / 2.5;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
+    final videoHeight = isFullScreen ? maxHeight : height;
     final bottomHeight = maxHeight - height - padding.top;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
